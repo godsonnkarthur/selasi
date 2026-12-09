@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="theme-color" content="#0b5a14">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Selasi’s Market | Orders Admin</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap">
+<link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="top"><header><b><img src="logo.jpg" alt="">Orders Dashboard</b><button class="btn s" id="out" style="display:none">Sign out</button></header>
+<div class="flag"></div></div>
+<div class="wrap">
+<form id="login" style="max-width:360px;margin:auto"><h2>Staff sign in</h2>
+ <label>Email</label><input id="em" type="email" required><label>Password</label><input id="pw" type="password" required>
+ <p class="err" id="le"></p><button class="btn g">Sign in</button></form>
+<div id="panel" style="display:none">
+ <div class="row" style="margin-bottom:12px"><select id="flt"><option value="all">All orders</option><option value="new">New</option><option value="confirmed">Confirmed</option><option value="out">Out for delivery</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></select><b id="sum"></b></div>
+ <p class="err" id="pe"></p><div id="orders"></div></div>
+</div>
+<script type="module">
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,query,orderBy,limit,onSnapshot,doc,updateDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {firebaseConfig} from "./firebase-config.js";
+const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ST={new:'🆕 New',confirmed:'✔️ Confirmed',out:'🛵 Out for delivery',delivered:'✅ Delivered',cancelled:'❌ Cancelled'};
+let orders=[],first=true,unsub=null;
+let ac;document.addEventListener('click',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}},{once:false});
+function beep(){try{const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),350)}catch(e){}}
+$('login').onsubmit=async e=>{e.preventDefault();$('le').textContent='';try{await signInWithEmailAndPassword(auth,$('em').value,$('pw').value)}catch(x){$('le').textContent='Sign in failed. Check your email and password.'}};
+$('out').onclick=()=>signOut(auth);
+onAuthStateChanged(auth,u=>{
+ $('login').style.display=u?'none':'block';$('panel').style.display=u?'block':'none';$('out').style.display=u?'inline-block':'none';
+ if(unsub){unsub();unsub=null}
+ if(u){first=true;unsub=onSnapshot(query(collection(db,'orders'),orderBy('createdAt','desc'),limit(300)),s=>{
+  $('pe').textContent='';if(!first&&s.docChanges().some(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites))beep();first=false;
+  orders=s.docs.map(d=>({id:d.id,...d.data()}));render()},
+  er=>{$('pe').textContent='Access denied or error: this account may not be on the admin list. '+er.code})}});
+$('flt').onchange=()=>render();
+function render(){const f=$('flt').value,l=orders.filter(o=>f==='all'||o.status===f);
+ $('sum').textContent=`${l.length} shown · ${orders.filter(o=>o.status==='new').length} new`;
+ $('orders').innerHTML=l.map(o=>{const t=o.createdAt?.toDate?o.createdAt.toDate().toLocaleString():'just now';
+ const wa='https://wa.me/233'+String(o.phone||'').replace(/\D/g,'').replace(/^0/,'');
+ return `<div class="oc ${esc(o.status)}"><div class="row" style="justify-content:space-between"><h3>${esc(o.orderNo)} · ${esc(o.name)}</h3><span class="meta">${esc(t)}</span></div>
+ <div class="meta">📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><br>📍 ${esc(o.address)}</div>
+ <ul>${(o.items||[]).map(i=>`<li>${esc(i.name)} — <b>${esc(i.qty)} ${esc(i.unit)}</b></li>`).join('')}</ul>
+ ${o.notes?`<div class="meta">📝 ${esc(o.notes)}</div>`:''}
+ <div class="row" style="margin-top:8px"><select data-id="${esc(o.id)}">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${o.status===k?'selected':''}>${v}</option>`).join('')}</select></div></div>`}).join('')||'<p>No orders yet.</p>'}
+$('orders').onchange=async e=>{const id=e.target.dataset.id;if(id)try{await updateDoc(doc(db,'orders',id),{status:e.target.value})}catch(x){alert('Could not update: '+x.code)}};
+</script></body></html>
