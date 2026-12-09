@@ -2,50 +2,151 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="theme-color" content="#0b5a14">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Selasi’s Market | Orders Admin</title>
+<title>Selasi’s Market | Admin</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body>
-<div class="top"><header><b><img src="logo.jpg" alt="">Orders Dashboard</b><button class="btn s" id="out" style="display:none">Sign out</button></header>
-<div class="flag"></div></div>
+<div class="top"><header><b><img src="logo.jpg" alt="">Admin</b><button class="btn s" id="out" style="display:none">Sign out</button></header><div class="flag"></div>
+<div class="tabs" id="tabs" style="display:none"><button data-t="dash">📊 Dashboard</button><button data-t="orders">🧾 Orders <span class="badge" id="nb" style="display:none"></span></button><button data-t="prods">🛒 Products</button><button data-t="cats">🗂️ Categories</button><button data-t="set">⚙️ Settings</button></div></div>
 <div class="wrap">
 <form id="login" style="max-width:360px;margin:auto"><h2>Staff sign in</h2>
- <label>Email</label><input id="em" type="email" required><label>Password</label><input id="pw" type="password" required>
+ <label for="em">Email</label><input id="em" type="email" autocomplete="username" required><label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
  <p class="err" id="le"></p><button class="btn g">Sign in</button></form>
-<div id="panel" style="display:none">
- <div class="row" style="margin-bottom:12px"><select id="flt"><option value="all">All orders</option><option value="new">New</option><option value="confirmed">Confirmed</option><option value="out">Out for delivery</option><option value="delivered">Delivered</option><option value="cancelled">Cancelled</option></select><b id="sum"></b></div>
- <p class="err" id="pe"></p><div id="orders"></div></div>
+<div id="panel" style="display:none"><div class="tb" id="tb"></div><p class="err" id="pe"></p><div id="res"></div></div>
 </div>
+<div class="ov" id="ov"><div class="sheet" id="sheet"></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,signInWithEmailAndPassword,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,query,orderBy,limit,onSnapshot,doc,updateDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,query,orderBy,limit,onSnapshot,doc,updateDoc,setDoc,addDoc,deleteDoc,writeBatch,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
+import {CATEGORIES,UNITS} from "./products.js";
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=n=>'GH₵ '+(Number(n)||0).toFixed(2);
 const ST={new:'🆕 New',confirmed:'✔️ Confirmed',out:'🛵 Out for delivery',delivered:'✅ Delivered',cancelled:'❌ Cancelled'};
-let orders=[],first=true,unsub=null;
-let ac;document.addEventListener('click',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}},{once:false});
-function beep(){try{const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),350)}catch(e){}}
+const S={tab:'dash',orders:[],prods:[],cats:[],set:{},of:'all',od:'all',oq:'',pq:'',pc:''};
+let unsubs=[],first=true,pending=false,ac,ed=null,sy=0;
+document.addEventListener('click',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}});
+const beep=()=>{try{const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),350)}catch(e){}};
+const oTotal=o=>o.total??((o.subtotal||0)+(o.deliveryFee||0));
+const catOf=id=>S.cats.find(c=>c.id===id);
+const phoneWa=p=>'https://wa.me/'+(String(p||'').replace(/\D/g,'').replace(/^0/,'233'));
+const when=o=>o.createdAt?.toDate?o.createdAt.toDate():null;
+const lock=()=>{sy=scrollY;document.body.style.top='-'+sy+'px';document.body.classList.add('lock')};
+const unlock=()=>{document.body.classList.remove('lock');document.body.style.top='';scrollTo(0,sy)};
+const openSheet=h=>{$('sheet').innerHTML=h;$('ov').classList.add('show');lock()},closeSheet=()=>{$('ov').classList.remove('show');unlock()};
+$('ov').onclick=e=>{if(e.target===$('ov'))closeSheet()};
+
 $('login').onsubmit=async e=>{e.preventDefault();$('le').textContent='';try{await signInWithEmailAndPassword(auth,$('em').value,$('pw').value)}catch(x){$('le').textContent='Sign in failed. Check your email and password.'}};
 $('out').onclick=()=>signOut(auth);
+const fail=er=>{$('pe').textContent='Access denied or error: this account may not be on the admin list. '+er.code};
 onAuthStateChanged(auth,u=>{
- $('login').style.display=u?'none':'block';$('panel').style.display=u?'block':'none';$('out').style.display=u?'inline-block':'none';
- if(unsub){unsub();unsub=null}
- if(u){first=true;unsub=onSnapshot(query(collection(db,'orders'),orderBy('createdAt','desc'),limit(300)),s=>{
-  $('pe').textContent='';if(!first&&s.docChanges().some(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites))beep();first=false;
-  orders=s.docs.map(d=>({id:d.id,...d.data()}));render()},
-  er=>{$('pe').textContent='Access denied or error: this account may not be on the admin list. '+er.code})}});
-$('flt').onchange=()=>render();
-function render(){const f=$('flt').value,l=orders.filter(o=>f==='all'||o.status===f);
- $('sum').textContent=`${l.length} shown · ${orders.filter(o=>o.status==='new').length} new`;
- $('orders').innerHTML=l.map(o=>{const t=o.createdAt?.toDate?o.createdAt.toDate().toLocaleString():'just now';
- const wa='https://wa.me/233'+String(o.phone||'').replace(/\D/g,'').replace(/^0/,'');
- return `<div class="oc ${esc(o.status)}"><div class="row" style="justify-content:space-between"><h3>${esc(o.orderNo)} · ${esc(o.name)}</h3><span class="meta">${esc(t)}</span></div>
- <div class="meta">📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a><br>📍 ${esc(o.address)}</div>
- <ul>${(o.items||[]).map(i=>`<li>${esc(i.name)} — <b>${esc(i.qty)} ${esc(i.unit)}</b></li>`).join('')}</ul>
- ${o.notes?`<div class="meta">📝 ${esc(o.notes)}</div>`:''}
- <div class="row" style="margin-top:8px"><select data-id="${esc(o.id)}">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${o.status===k?'selected':''}>${v}</option>`).join('')}</select></div></div>`}).join('')||'<p>No orders yet.</p>'}
-$('orders').onchange=async e=>{const id=e.target.dataset.id;if(id)try{await updateDoc(doc(db,'orders',id),{status:e.target.value})}catch(x){alert('Could not update: '+x.code)}};
+ $('login').style.display=u?'none':'block';$('panel').style.display=u?'block':'none';$('out').style.display=u?'inline-block':'none';$('tabs').style.display=u?'flex':'none';
+ unsubs.forEach(f=>f());unsubs=[];if(!u)return;first=true;$('pe').textContent='';
+ unsubs.push(onSnapshot(query(collection(db,'orders'),orderBy('createdAt','desc'),limit(500)),s=>{
+  if(!first&&s.docChanges().some(c=>c.type==='added'&&!c.doc.metadata.hasPendingWrites))beep();first=false;
+  S.orders=s.docs.map(d=>({id:d.id,...d.data()}));const n=S.orders.filter(o=>o.status==='new').length;$('nb').style.display=n?'inline':'none';$('nb').textContent=n;render()},fail));
+ unsubs.push(onSnapshot(collection(db,'products'),s=>{S.prods=s.docs.map(d=>({id:d.id,...d.data()}));render()},fail));
+ unsubs.push(onSnapshot(collection(db,'categories'),s=>{S.cats=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));if(S.tab==='prods')toolbar();render()},fail));
+ unsubs.push(onSnapshot(doc(db,'settings','shop'),s=>{S.set=s.exists()?s.data():{};render()},fail));
+ tab(S.tab)});
+$('tabs').onclick=e=>{const b=e.target.closest('[data-t]');if(b)tab(b.dataset.t)};
+function tab(t){S.tab=t;[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));toolbar();render()}
+function toolbar(){const t=S.tab;let h='';
+ if(t==='orders')h=`<select id="of"><option value="all">All statuses</option>${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${S.of===k?'selected':''}>${v}</option>`).join('')}</select><select id="od"><option value="all">All dates</option><option value="today" ${S.od==='today'?'selected':''}>Today</option></select><input id="oq" type="search" placeholder="Search name, phone, order no." value="${esc(S.oq)}">`;
+ if(t==='prods')h=`<input id="pq" type="search" placeholder="Search products" value="${esc(S.pq)}"><select id="pc"><option value="">All categories</option>${S.cats.map(c=>`<option value="${esc(c.id)}" ${S.pc===c.id?'selected':''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select><button class="btn g" id="addP">＋ Add product</button>`;
+ if(t==='cats')h=`<input id="ni" placeholder="🍎" maxlength="4" style="flex:0 0 70px;text-align:center"><input id="nn" placeholder="New category name" maxlength="60"><button class="btn g" id="addC">＋ Add</button>`;
+ $('tb').innerHTML=h}
+$('tb').oninput=e=>{if(e.target.id==='oq'){S.oq=e.target.value;render()}if(e.target.id==='pq'){S.pq=e.target.value;render()}};
+$('tb').onchange=e=>{if(e.target.id==='of'){S.of=e.target.value;render()}if(e.target.id==='od'){S.od=e.target.value;render()}if(e.target.id==='pc'){S.pc=e.target.value;render()}};
+$('tb').onclick=e=>{if(e.target.id==='addP')editProd();if(e.target.id==='addC')addCat()};
+function render(){const r=$('res'),a=document.activeElement;
+ if(r.contains(a)&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){pending=true;return}
+ pending=false;r.innerHTML=({dash,orders,prods,cats,set})[S.tab]()}
+$('res').addEventListener('focusout',()=>{if(pending)setTimeout(render,300)});
+
+function dash(){const td=new Date().toDateString(),O=S.orders,isT=o=>when(o)&&when(o).toDateString()===td;
+ const agg={};O.filter(o=>o.status!=='cancelled').forEach(o=>(o.items||[]).forEach(i=>agg[i.name]=(agg[i.name]||0)+Number(i.qty||0)));
+ const top=Object.entries(agg).sort((a,b)=>b[1]-a[1]).slice(0,8);
+ const rev=O.filter(o=>o.status==='delivered').reduce((s,o)=>s+oTotal(o),0),tr=O.filter(isT&&(o=>isT(o)&&o.status!=='cancelled')).reduce((s,o)=>s+oTotal(o),0);
+ const st=(a,b,c)=>`<div class="stat"><span>${c} ${a}</span><b>${b}</b></div>`;
+ return `<div class="stats">${st('New orders',O.filter(o=>o.status==='new').length,'🆕')}${st('Orders today',O.filter(isT).length,'📅')}${st('In progress',O.filter(o=>['confirmed','out'].includes(o.status)).length,'🛵')}${st('Sales today',money(tr),'💰')}${st('Delivered sales',money(rev),'✅')}${st('Products',S.prods.length,'🛒')}${st('Out of stock',S.prods.filter(p=>p.available===false).length,'⛔')}</div>
+ <h3>🔥 Most ordered items</h3>${top.length?top.map(([n,q])=>`<div class="line"><span>${esc(n)}</span><b>${q}</b></div>`).join(''):'<p class="meta">No orders yet.</p>'}
+ ${S.cats.length?'':'<p class="ok" style="margin-top:16px">👉 Go to Categories or Products and import the default catalogue to get started.</p>'}`}
+function orders(){const td=new Date().toDateString(),qq=S.oq.trim().toLowerCase();
+ const l=S.orders.filter(o=>(S.of==='all'||o.status===S.of)&&(S.od==='all'||(when(o)&&when(o).toDateString()===td))&&(!qq||[o.name,o.phone,o.orderNo].join(' ').toLowerCase().includes(qq)));
+ return `<p class="meta"><b>${l.length}</b> orders · ${money(l.filter(o=>o.status!=='cancelled').reduce((s,o)=>s+oTotal(o),0))}</p>`+(l.map(o=>{const t=when(o);return `<div class="oc ${esc(o.status)}"><div class="row" style="justify-content:space-between"><h3>${esc(o.orderNo)} · ${esc(o.name)}</h3><span class="meta">${t?esc(t.toLocaleString()):'just now'}</span></div>
+ <div class="meta">📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a href="${esc(phoneWa(o.phone))}?text=${encodeURIComponent(`Hello ${o.name}, your order ${o.orderNo} from Selasi's Traditional Market comes to ${money(oTotal(o))}. Thank you!`)}" target="_blank" rel="noopener">WhatsApp</a><br>📍 ${esc(o.address)}</div>
+ <ul>${(o.items||[]).map(i=>`<li>${esc(i.name)} — <b>${esc(i.qty)} ${esc(i.unit)}</b>${i.price!=null?' · '+money(i.price*i.qty):''}</li>`).join('')}</ul>${o.notes?`<div class="meta">📝 ${esc(o.notes)}</div>`:''}
+ <div class="two" style="margin-top:8px"><div><label>Delivery fee</label><input type="number" inputmode="decimal" step="0.01" min="0" data-fee="${esc(o.id)}" value="${o.deliveryFee??0}"></div><div><label>Final total (GH₵)</label><input type="number" inputmode="decimal" step="0.01" min="0" data-tot="${esc(o.id)}" value="${oTotal(o)}"></div></div>
+ <label>Staff note</label><input data-an="${esc(o.id)}" value="${esc(o.adminNote||'')}" placeholder="e.g. paid by MoMo, rider Kofi">
+ <div class="row" style="margin-top:10px"><select data-st="${esc(o.id)}">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${o.status===k?'selected':''}>${v}</option>`).join('')}</select><button class="btn s g" data-pr="${esc(o.id)}">🖨 Print</button><button class="btn s" data-od="${esc(o.id)}" style="background:var(--bd);color:var(--tx)">🗑</button></div></div>`}).join('')||'<p>No orders found.</p>')}
+function prods(){const qq=S.pq.trim().toLowerCase();
+ const l=S.prods.filter(p=>(!S.pc||p.cat===S.pc)&&(!qq||p.name.toLowerCase().includes(qq))).sort((a,b)=>a.name.localeCompare(b.name));
+ const imp=S.cats.length?'':`<div class="ok" style="margin-bottom:12px">No catalogue yet. <button class="btn s g" data-imp="1">Import the default catalogue (12 categories, ~85 products)</button></div>`;
+ return imp+`<p class="meta">${l.length} products · change a price below and it saves automatically.</p>`+l.map(p=>{const c=catOf(p.cat);return `<div class="pr-row">${p.image?`<img class="th" src="${esc(p.image)}" alt="">`:`<div class="th">${esc(c?c.icon:'🛒')}</div>`}
+ <div class="in"><b>${esc(p.name)}</b><span class="meta">${esc(c?c.name:'No category')} · per ${esc(p.unit||'—')}</span></div>
+ <input type="number" inputmode="decimal" step="0.01" min="0" placeholder="Price" data-pp="${esc(p.id)}" value="${p.price??''}" aria-label="Price">
+ <label class="sw" title="In stock"><input type="checkbox" data-av="${esc(p.id)}" ${p.available!==false?'checked':''}><i></i></label>
+ <button class="ib" data-ed="${esc(p.id)}" aria-label="Edit">✏️</button><button class="ib" data-pd="${esc(p.id)}" aria-label="Delete">🗑</button></div>`}).join('')}
+function cats(){const imp=S.cats.length?'':`<div class="ok" style="margin-bottom:12px"><button class="btn s g" data-imp="1">Import the default catalogue</button></div>`;
+ return imp+S.cats.map((c,i)=>`<div class="pr-row"><input data-ci="${esc(c.id)}" value="${esc(c.icon)}" maxlength="4" style="width:64px;text-align:center"><input data-cn="${esc(c.id)}" value="${esc(c.name)}" style="flex:1 1 140px;width:auto">
+ <span class="meta">${S.prods.filter(p=>p.cat===c.id).length} items</span><button class="ib" data-up="${i}">▲</button><button class="ib" data-dn="${i}">▼</button><button class="ib" data-cd="${esc(c.id)}">🗑</button></div>`).join('')||''}
+function set(){const s=S.set;return `<div class="oc"><h3>Shop settings</h3>
+ <label>WhatsApp number (233…)</label><input id="sw" inputmode="tel" value="${esc(s.whatsapp||'233540260053')}">
+ <label>Delivery fee (GH₵, added to every order)</label><input id="sf" type="number" inputmode="decimal" step="0.01" min="0" value="${s.deliveryFee??0}">
+ <label>Announcement banner (shown at top of shop)</label><input id="sn" maxlength="140" value="${esc(s.notice||'')}" placeholder="e.g. Free delivery on orders above GH₵200">
+ <label style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="so" ${s.open!==false?'checked':''}><i></i></span> Accepting orders</label>
+ <p class="err" id="se"></p><button class="btn g" id="ss" style="margin-top:8px">Save settings</button></div>`}
+
+// ---- actions
+$('res').addEventListener('change',async e=>{const t=e.target,d=t.dataset;try{
+ if(d.st)await updateDoc(doc(db,'orders',d.st),{status:t.value});
+ if(d.fee){const o=S.orders.find(x=>x.id===d.fee),fee=Number(t.value)||0;await updateDoc(doc(db,'orders',d.fee),{deliveryFee:fee,total:(o.subtotal||0)+fee})}
+ if(d.tot)await updateDoc(doc(db,'orders',d.tot),{total:Number(t.value)||0});
+ if(d.an)await updateDoc(doc(db,'orders',d.an),{adminNote:t.value.trim()});
+ if(d.pp){const p=S.prods.find(x=>x.id===d.pp);if(t.value!==''&&!p.unit){alert('Set a unit for this product first (tap ✏️).');t.value='';return}await updateDoc(doc(db,'products',d.pp),{price:t.value===''?null:Number(t.value)})}
+ if(d.av)await updateDoc(doc(db,'products',d.av),{available:t.checked});
+ if(d.ci)await updateDoc(doc(db,'categories',d.ci),{icon:t.value.trim()||'🛒'});
+ if(d.cn&&t.value.trim())await updateDoc(doc(db,'categories',d.cn),{name:t.value.trim()});
+ }catch(x){alert('Could not save: '+x.code)}});
+$('res').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;try{
+ if(d.imp)await importDefaults();
+ if(d.ed)editProd(d.ed);
+ if(d.pd&&confirm('Delete this product?'))await deleteDoc(doc(db,'products',d.pd));
+ if(d.od&&confirm('Delete this order permanently?'))await deleteDoc(doc(db,'orders',d.od));
+ if(d.pr)printOrder(d.pr);
+ if(d.up!==undefined||d.dn!==undefined){const i=+(d.up??d.dn),j=d.up!==undefined?i-1:i+1,A=S.cats[i],B=S.cats[j];if(A&&B){const w=writeBatch(db);w.update(doc(db,'categories',A.id),{order:j});w.update(doc(db,'categories',B.id),{order:i});await w.commit()}}
+ if(d.cd){const n=S.prods.filter(p=>p.cat===d.cd).length;if(confirm(n?`This category has ${n} products. Delete the category anyway? (Products stay but will have no category.)`:'Delete this category?'))await deleteDoc(doc(db,'categories',d.cd))}
+ if(b.id==='ss'){const w=$('sw').value.replace(/\D/g,'');await setDoc(doc(db,'settings','shop'),{whatsapp:w,deliveryFee:Number($('sf').value)||0,notice:$('sn').value.trim(),open:$('so').checked},{merge:true});$('se').textContent='Saved ✓'}
+ }catch(x){alert('Could not save: '+x.code)}});
+async function addCat(){const n=$('nn').value.trim();if(!n)return;try{await addDoc(collection(db,'categories'),{name:n,icon:$('ni').value.trim()||'🛒',order:S.cats.length?Math.max(...S.cats.map(c=>c.order||0))+1:0});$('nn').value='';$('ni').value=''}catch(x){alert('Could not save: '+x.code)}}
+async function importDefaults(){if(!confirm('Import the default catalogue?'))return;const w=writeBatch(db);
+ CATEGORIES.forEach((c,i)=>{w.set(doc(db,'categories',c.id),{name:c.name,icon:c.icon,order:i});c.items.forEach((n,j)=>w.set(doc(db,'products',c.id+'-'+j),{name:n,cat:c.id,price:null,unit:'',image:'',available:true,createdAt:serverTimestamp()}))});await w.commit()}
+function printOrder(id){const o=S.orders.find(x=>x.id===id),w=window.open('','_blank');if(!w)return alert('Allow pop-ups to print.');
+ w.document.write(`<title>${esc(o.orderNo)}</title><body style="font-family:sans-serif;max-width:420px;margin:20px auto"><h2>Selasi’s Traditional Market</h2><p><b>${esc(o.orderNo)}</b><br>${esc(o.name)} · ${esc(o.phone)}<br>${esc(o.address)}</p><table width="100%">${(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.qty)} ${esc(i.unit)}</td><td align="right">${i.price!=null?money(i.price*i.qty):''}</td></tr>`).join('')}</table><hr><p>Delivery: ${money(o.deliveryFee)}<br><b>Total: ${money(oTotal(o))}</b></p>${o.notes?`<p>Note: ${esc(o.notes)}</p>`:''}</body>`);w.document.close();w.focus();w.print()}
+
+// ---- product editor
+function shrink(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const s=Math.min(im.width,im.height),T=Math.min(360,s),c=document.createElement('canvas');c.width=c.height=T;
+ c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,T,T);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',.72))};im.onerror=()=>rej(new Error('img'));im.src=u})}
+function editProd(id){const p=id?S.prods.find(x=>x.id===id):null;ed={id:p?p.id:null,image:p?p.image||'':''};
+ if(!S.cats.length)return alert('Add or import categories first.');
+ openSheet(`<h2>${p?'Edit':'Add'} product</h2>
+ <label>Name *</label><input id="pn" maxlength="80" value="${esc(p?p.name:'')}">
+ <label>Category *</label><select id="pcat">${S.cats.map(c=>`<option value="${esc(c.id)}" ${p&&p.cat===c.id||!p&&S.pc===c.id?'selected':''}>${esc(c.icon)} ${esc(c.name)}</option>`).join('')}</select>
+ <div class="two"><div><label>Price (GH₵)</label><input id="ppr" type="number" inputmode="decimal" step="0.01" min="0" value="${p&&p.price!=null?p.price:''}"></div>
+ <div><label>Sold per</label><select id="pun"><option value="">Customer chooses</option>${UNITS.map(u=>`<option ${p&&p.unit===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
+ <label>Photo</label><img class="prev" id="prev" alt="" style="${ed.image?'':'display:none'}" src="${esc(ed.image)}">
+ <input type="file" id="pim" accept="image/*"><div class="row" style="margin-top:6px"><button type="button" class="btn s" id="rmi" style="background:var(--bd);color:var(--tx)">Remove photo</button></div>
+ <label style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="pav" ${!p||p.available!==false?'checked':''}><i></i></span> In stock</label>
+ <p class="err" id="pee"></p><div class="row" style="margin-top:10px"><button class="btn g" id="psv">Save product</button><button class="btn s" id="pcl" style="background:var(--bd);color:var(--tx)">Cancel</button></div>`);
+ $('pcl').onclick=closeSheet;
+ $('rmi').onclick=()=>{ed.image='';$('prev').style.display='none';$('pim').value=''};
+ $('pim').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{ed.image=await shrink(f);$('prev').src=ed.image;$('prev').style.display='block'}catch(x){$('pee').textContent='Could not read that image. Try another photo.'}};
+ $('psv').onclick=async()=>{const name=$('pn').value.trim(),price=$('ppr').value===''?null:Number($('ppr').value),unit=$('pun').value;
+  if(!name)return $('pee').textContent='Enter a product name.';if(price!=null&&!unit)return $('pee').textContent='Choose what the price is per (kg, bag, …).';
+  const data={name,cat:$('pcat').value,price,unit,image:ed.image,available:$('pav').checked,updatedAt:serverTimestamp()};$('psv').disabled=true;
+  try{if(ed.id)await updateDoc(doc(db,'products',ed.id),data);else await addDoc(collection(db,'products'),{...data,createdAt:serverTimestamp()});closeSheet()}catch(x){$('pee').textContent='Could not save: '+x.code;$('psv').disabled=false}}}
 </script></body></html>
