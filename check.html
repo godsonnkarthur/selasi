@@ -1,5 +1,5 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="icon-192.png">
 <title>Install check</title>
 <style>body{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:680px;margin:auto;padding:16px;background:#fff8e6;color:#222}
 h1{color:#0b5a14}.r{background:#fff;border-radius:12px;padding:10px 12px;margin:8px 0;border-left:6px solid #bbb;word-break:break-word}.ok{border-color:#1e8a2f}.no{border-color:#d62828}.w{border-color:#f7c600}
@@ -26,7 +26,7 @@ const img=u=>new Promise(res=>{const i=new Image();i.onload=()=>res(i.naturalWid
   add(['standalone','fullscreen','minimal-ui'].includes(m.display)?'ok':'no','Manifest display mode is '+m.display);
   try{const su=new URL(m.start_url,new URL('manifest.webmanifest',location.href)),sc=new URL(m.scope||'./',new URL('manifest.webmanifest',location.href));
    add(su.href.startsWith(sc.href)?'ok':'no','start_url is inside scope',su.href+' / '+sc.href);await get(su.pathname);add('ok','start_url opens (200)')}catch(e){add('no','start_url does not open ('+e.message+')')}
-  const sizes={};for(const i of m.icons){const s=await img(i.src);sizes[i.sizes]=s;add(s?'ok':'no','Icon '+i.src+' ('+(s||'NOT FOUND')+')',s?'':'Upload the icons folder next to index.html.')}
+  const sizes={};for(const i of m.icons){const s=await img(i.src);sizes[i.sizes]=s;add(s?'ok':'no','Icon '+i.src+' ('+(s||'NOT FOUND')+')',s?'':'Upload this icon file next to index.html.')}
   add(sizes['192x192']&&sizes['512x512']?'ok':'no','Has 192x192 and 512x512 icons')}
  try{const r=await get('sw.js'),t=await r.text();add(/javascript/i.test(r.headers.get('content-type')||'')?'ok':'w','sw.js content-type: '+r.headers.get('content-type'));add(t.includes("'fetch'")?'ok':'no','sw.js has a fetch handler')}catch(e){add('no','sw.js not found ('+e.message+')')}
  if('serviceWorker' in navigator){try{const r=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;add('ok','Service worker active · scope '+r.scope)}catch(e){add('no','Service worker failed: '+e.message,'This is the most common blocker.')}}

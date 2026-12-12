@@ -1,6 +1,6 @@
 // Selasi's Market service worker: app shell works offline, updates arrive as soon as you are online.
 const V='selasi-v2';
-const SHELL=['./','index.html','admin.html','style.css','products.js','firebase-config.js','pwa.js','check.html','logo.jpg','manifest.webmanifest','admin.webmanifest','icons/icon-192.png','icons/icon-512.png','icons/admin-icon-192.png'];
+const SHELL=['./','index.html','admin.html','style.css','products.js','firebase-config.js','pwa.js','check.html','logo.jpg','manifest.webmanifest','admin.webmanifest','icon-192.png','icon-512.png','admin-icon-192.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(SHELL.map(u=>c.add(u).catch(()=>{})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 const keep=(r,res)=>{if(res&&res.ok){const c=res.clone();caches.open(V).then(x=>x.put(r,c))}return res};
