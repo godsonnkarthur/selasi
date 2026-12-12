@@ -154,7 +154,8 @@ function editProd(id){const p=id?S.prods.find(x=>x.id===id):null;
  <label style="display:flex;gap:10px;align-items:center;margin-top:14px"><span class="sw"><input type="checkbox" id="hv" ${ed.hasV?'checked':''}><i></i></span> This product has varieties (e.g. Jasmine rice, Local rice)</label>
  <div id="pv"></div>
  <label>Photo</label><img class="prev" id="prev" alt="" style="${ed.image?'':'display:none'}" src="${esc(ed.image)}">
- <input type="file" id="pim" accept="image/*"><div class="row" style="margin-top:6px"><button type="button" class="btn s" id="rmi" style="background:var(--bd);color:var(--tx)">Remove photo</button></div>
+ <div class="row"><label class="btn s g" for="pcam">📷 Take photo</label><label class="btn s" for="pim">🖼️ Choose from gallery</label><button type="button" class="btn s" id="rmi" style="background:var(--bd);color:var(--tx)">Remove</button></div>
+ <input type="file" id="pcam" accept="image/*" capture="environment" style="display:none"><input type="file" id="pim" accept="image/*" style="display:none">
  <label style="display:flex;gap:10px;align-items:center"><span class="sw"><input type="checkbox" id="pav" ${!p||p.available!==false?'checked':''}><i></i></span> In stock</label>
  <p class="err" id="pee"></p><div class="row" style="margin-top:10px"><button class="btn g" id="psv">Save product</button><button class="btn s" id="pcl" style="background:var(--bd);color:var(--tx)">Cancel</button></div>`);
  const rows=(l,k)=>l.map((o,j)=>`<div class="orow"><select data-ou="${k}:${j}" aria-label="Unit">${UNITS.map(u=>`<option ${o.unit===u?'selected':''}>${u}</option>`).join('')}</select><input type="number" inputmode="decimal" step="0.01" min="0" placeholder="GH₵ price" data-opr="${k}:${j}" value="${o.price??''}" aria-label="Price"><button type="button" class="ib" data-orm="${k}:${j}" aria-label="Remove">✕</button></div>`).join('');
@@ -172,8 +173,8 @@ function editProd(id){const p=id?S.prods.find(x=>x.id===id):null;
   else if(d.addv){ed.varieties.push({name:'',options:[{unit:'kg',price:null}]});draw()}};
  $('hv').onchange=e=>{ed.hasV=e.target.checked;if(ed.hasV&&!ed.varieties.length)ed.varieties=[{name:'',options:ed.options.map(o=>({...o}))}];draw()};
  $('pcl').onclick=closeSheet;
- $('rmi').onclick=()=>{ed.image='';$('prev').style.display='none';$('pim').value=''};
- $('pim').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{ed.image=await shrink(f);$('prev').src=ed.image;$('prev').style.display='block'}catch(x){$('pee').textContent='Could not read that image. Try another photo.'}};
+ $('rmi').onclick=()=>{ed.image='';$('prev').style.display='none';$('pim').value='';$('pcam').value=''};
+ $('pim').onchange=$('pcam').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{ed.image=await shrink(f);$('prev').src=ed.image;$('prev').style.display='block'}catch(x){$('pee').textContent='Could not read that image. Try another photo.'}};
  $('psv').onclick=async()=>{const err=m=>{$('pee').textContent=m},name=$('pn').value.trim();if(!name)return err('Enter a product name.');
   const uniq=l=>new Set(l.map(o=>o.unit)).size===l.length;let opts,vs=[];
   if(ed.hasV){const ns=ed.varieties.map(v=>v.name.trim().toLowerCase());if(ns.some(n=>!n))return err('Give every variety a name.');if(new Set(ns).size!==ns.length)return err('Variety names must be different.');
