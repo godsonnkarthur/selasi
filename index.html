@@ -3,12 +3,16 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b5a14">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-title" content="Selasi's Market">
 <meta name="format-detection" content="telephone=no">
-<link rel="apple-touch-icon" href="logo.jpg">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Selasi’s Traditional Market | Order Fresh Foodstuffs</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap">
-<link rel="stylesheet" href="style.css"></head>
+<link rel="stylesheet" href="style.css"><script src="pwa.js" defer></script></head>
 <body>
 <div class="top"><header><b><img src="logo.jpg" alt="">Selasi’s Market</b><div class="hb"><button class="btn s" id="moBtn">📦 Track <span class="badge" id="mb" style="display:none"></span></button><button class="btn s" id="cartBtn">🧺 Order <span class="badge" id="cnt">0</span></button></div></header><div class="flag"></div><div class="note" id="note"></div><div class="chips" id="chips"></div></div>
 <div class="wrap">
@@ -38,10 +42,10 @@
 <div class="ov" id="ov2"><div class="sheet"><h2>📦 My Orders</h2><div id="mol"></div><div class="row" style="margin-top:12px"><button class="btn s" id="mcl">Close</button></div></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,collection,addDoc,writeBatch,serverTimestamp,onSnapshot,doc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,addDoc,writeBatch,serverTimestamp,onSnapshot,doc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig,WHATSAPP} from "./firebase-config.js";
 import {CATEGORIES,UNITS} from "./products.js";
-const db=getFirestore(initializeApp(firebaseConfig));
+const app=initializeApp(firebaseConfig);let db;try{db=initializeFirestore(app,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){db=getFirestore(app)}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'GH₵ '+Number(n).toFixed(2).replace(/\.00$/,'');
@@ -121,7 +125,7 @@ function showCart(){const ks=Object.keys(cart),t=totals(),fee=Number(SET.deliver
 $('cartBtn').onclick=showCart;$('bar').onclick=showCart;$('cls').onclick=close;
 $('ov').onclick=e=>{if(e.target===$('ov'))close()};
 $('cart').onclick=e=>{const x=e.target.dataset.x;if(x){delete cart[x];save();list();showCart()}};
-$('f').onsubmit=async e=>{e.preventDefault();if(closed())return;$('er').textContent='';$('sub').disabled=true;
+$('f').onsubmit=async e=>{e.preventDefault();if(closed())return;if(!navigator.onLine){$('er').textContent='You are offline. Connect to the internet to place your order.';return}$('er').textContent='';$('sub').disabled=true;
  const items=Object.values(cart).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price??null}));
  const t=totals(),fee=Number(SET.deliveryFee)||0,orderNo='SM-'+Date.now().toString(36).toUpperCase().slice(-6);
  try{const ref=doc(collection(db,'orders')),w=writeBatch(db);w.set(ref,{orderNo,name:$('nm').value.trim(),phone:$('ph').value.trim(),address:$('ad').value.trim(),notes:$('nt').value.trim(),items,subtotal:t.sub,deliveryFee:fee,total:t.sub+fee,status:'new',createdAt:serverTimestamp()});w.set(doc(db,'tracking',ref.id),{orderNo,status:'new',message:'',total:t.sub+fee,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});await w.commit();rememberOrder(ref.id,orderNo);

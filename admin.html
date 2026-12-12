@@ -1,10 +1,17 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="theme-color" content="#0b5a14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Selasi Admin">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="admin.webmanifest">
+<link rel="apple-touch-icon" href="icons/admin-apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icons/admin-icon-192.png">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Selasi’s Market | Admin</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap">
-<link rel="stylesheet" href="style.css"></head>
+<link rel="stylesheet" href="style.css"><script src="pwa.js" defer></script></head>
 <body>
 <div class="top"><header><b><img src="logo.jpg" alt="">Admin</b><button class="btn s" id="out" style="display:none">Sign out</button></header><div class="flag"></div>
 <div class="tabs" id="tabs" style="display:none"><button data-t="dash">📊 Dashboard</button><button data-t="orders">🧾 Orders <span class="badge" id="nb" style="display:none"></span></button><button data-t="prods">🛒 Products</button><button data-t="cats">🗂️ Categories</button><button data-t="set">⚙️ Settings</button></div></div>

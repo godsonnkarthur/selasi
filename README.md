@@ -19,3 +19,10 @@ Customers use `index.html`; staff use `admin.html`. Free hosting on GitHub Pages
 ## Notes
 - Product photos are cropped square, shrunk to 360px and stored inside Firestore (no paid Storage plan needed). Keep to a few hundred products with photos.
 - Until the catalogue is imported, the shop shows the default product list without prices.
+
+## Install as an app (iPhone and Android)
+The shop and the admin are installable apps (PWA). Nothing extra to upload besides the files in this folder (including `icons/`, `manifest.webmanifest`, `admin.webmanifest`, `sw.js`, `pwa.js`).
+- **Android (Chrome)**: open the site, tap **Install** on the yellow banner (or menu > Install app).
+- **iPhone (Safari)**: tap **Share** > **Add to Home Screen**.
+- **Admin app**: open `/admin.html` and install it the same way; it gets its own brown icon named "Selasi Admin".
+- Customers browse saved products offline; ordering needs internet. Updates arrive automatically when online.
