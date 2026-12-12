@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install check</title>
+<style>body{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:640px;margin:auto;padding:16px;background:#fff8e6;color:#222}
+h1{color:#0b5a14}.r{background:#fff;border-radius:12px;padding:10px 12px;margin:8px 0;border-left:6px solid #bbb}.ok{border-color:#1e8a2f}.no{border-color:#d62828}.w{border-color:#f7c600}
+small{display:block;color:#555}</style></head><body>
+<h1>Install check</h1><p>Open this page on the phone that is not showing the install bar, then tell me which lines are red.</p><div id="o"></div>
+<script>
+const o=document.getElementById('o');
+const add=(s,t,hint)=>{const d=document.createElement('div');d.className='r '+s;d.innerHTML=(s==='ok'?'✅ ':s==='no'?'❌ ':'⚠️ ')+t+(hint?'<small>'+hint+'</small>':'');o.appendChild(d)};
+const get=async(u,txt)=>{const r=await fetch(u+(u.includes('?')?'&':'?')+'t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);return txt?r.text():r};
+(async()=>{
+ const ua=navigator.userAgent,ios=/iphone|ipad|ipod/i.test(ua),sa=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+ add('ok','Device: '+(ios?'iPhone/iPad':/android/i.test(ua)?'Android':'Computer/other')+(sa?' (running as installed app)':' (running in the browser)'));
+ add(location.protocol==='https:'||location.hostname==='localhost'?'ok':'no','Secure connection (https)',location.protocol==='https:'?'':'Install only works on https. GitHub Pages addresses are https.');
+ try{const t=await get('index.html',1);
+  add(t.includes('manifest.webmanifest')?'ok':'no','index.html on your site is the NEW version',t.includes('manifest.webmanifest')?'':'The site still serves the old index.html. Re-upload index.html to the same folder as this check.html, wait 2 minutes, and refresh.');
+  add(t.includes('pwa.js')?'ok':'no','index.html loads pwa.js')}catch(e){add('no','Could not read index.html ('+e.message+')','index.html must sit in the same folder as check.html.')}
+ try{const c=await get('style.css',1);add(c.includes('.inst{')?'ok':'no','style.css is the new version',c.includes('.inst{')?'':'Re-upload style.css.')}catch(e){add('no','style.css missing ('+e.message+')')}
+ let m=null;try{m=await (await get('manifest.webmanifest')).json();add('ok','manifest.webmanifest found: '+m.name)}catch(e){add('no','manifest.webmanifest missing or broken ('+e.message+')','Upload manifest.webmanifest next to index.html.')}
+ if(m)for(const i of m.icons){try{await get(i.src);add('ok','Icon '+i.src+' found')}catch(e){add('no','Icon '+i.src+' missing','Upload the whole icons folder (keep the folder name icons) next to index.html.')}}
+ try{await get('sw.js');add('ok','sw.js found')}catch(e){add('no','sw.js missing ('+e.message+')','Upload sw.js next to index.html.')}
+ try{await get('pwa.js');add('ok','pwa.js found')}catch(e){add('no','pwa.js missing ('+e.message+')','Upload pwa.js next to index.html.')}
+ if('serviceWorker' in navigator){try{const r=await navigator.serviceWorker.getRegistration();add(r?'ok':'w','Service worker '+(r?'registered':'not registered yet'),r?'':'Open index.html once, wait a few seconds, then open this page again.')}catch(e){add('w','Service worker check failed')}}
+ else add('no','This browser has no service worker support',ios?'On iPhone use Safari.':'Use Chrome.');
+ if(sa)return add('ok','Already installed. The install bar is hidden inside the installed app.');
+ if(ios)return add('w','iPhone: the install bar only shows in Safari','Use Safari, tap Share, then Add to Home Screen. If you previously dismissed the yellow bar it stays hidden for a week.');
+ let got=false;addEventListener('beforeinstallprompt',e=>{got=true;e.preventDefault();add('ok','Browser says this app can be installed. Go back to the shop and the yellow bar will show.')});
+ setTimeout(()=>{if(!got)add('w','No install offer from the browser yet','If every line above is green: the app may already be installed (remove the old shortcut first), you may be in a private or in-app browser (open the link in Chrome), or Chrome is waiting. Chrome menu ⋮ then Install app also works.')},3500);
+})();
+</script></body></html>
