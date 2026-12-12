@@ -96,3 +96,8 @@ body.lock{position:fixed;width:100%;left:0;right:0}
 .orow{display:flex;gap:8px;align-items:center;margin-bottom:8px}.orow select{flex:1 1 90px;width:auto}.orow input{flex:1 1 110px;width:auto}
 .vbox{border:2px solid var(--bd);border-radius:16px;padding:10px;margin-bottom:10px;background:var(--card)}
 .vl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}.vl b{font-size:.85rem;min-width:80px}
+.hb{display:flex;gap:6px}
+.prog{display:flex;gap:4px;margin:8px 0}.prog i{flex:1;height:8px;border-radius:6px;background:var(--bd)}.prog i.d{background:var(--g2)}
+.qm{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip2{border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:999px;padding:7px 12px;font:700 .8rem Nunito,sans-serif;cursor:pointer}
+@media (max-width:400px){header b{font-size:1rem}header img{display:none}}

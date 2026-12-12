@@ -30,6 +30,7 @@ const S={tab:'dash',orders:[],prods:[],cats:[],set:{},of:'all',od:'all',oq:'',pq
 let unsubs=[],first=true,pending=false,ac,ed=null,sy=0;
 document.addEventListener('click',()=>{try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}});
 const beep=()=>{try{const o=ac.createOscillator();o.connect(ac.destination);o.frequency.value=880;o.start();setTimeout(()=>o.stop(),350)}catch(e){}};
+const QM=['Thank you! Your order is confirmed. We will deliver today.','Your order is on the way. Our rider will call you shortly.','Some items are out of stock. We will call you to agree on replacements.','Your order has been delivered. Thank you for shopping with us!'],QL=['✔️ Confirmed','🛵 On the way','⚠️ Out of stock','✅ Delivered'];
 const oTotal=o=>o.total??((o.subtotal||0)+(o.deliveryFee||0));
 const catOf=id=>S.cats.find(c=>c.id===id);
 const phoneWa=p=>'https://wa.me/'+(String(p||'').replace(/\D/g,'').replace(/^0/,'233'));
@@ -78,10 +79,11 @@ function dash(){const td=new Date().toDateString(),O=S.orders,isT=o=>when(o)&&wh
 function orders(){const td=new Date().toDateString(),qq=S.oq.trim().toLowerCase();
  const l=S.orders.filter(o=>(S.of==='all'||o.status===S.of)&&(S.od==='all'||(when(o)&&when(o).toDateString()===td))&&(!qq||[o.name,o.phone,o.orderNo].join(' ').toLowerCase().includes(qq)));
  return `<p class="meta"><b>${l.length}</b> orders · ${money(l.filter(o=>o.status!=='cancelled').reduce((s,o)=>s+oTotal(o),0))}</p>`+(l.map(o=>{const t=when(o);return `<div class="oc ${esc(o.status)}"><div class="row" style="justify-content:space-between"><h3>${esc(o.orderNo)} · ${esc(o.name)}</h3><span class="meta">${t?esc(t.toLocaleString()):'just now'}</span></div>
- <div class="meta">📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a href="${esc(phoneWa(o.phone))}?text=${encodeURIComponent(`Hello ${o.name}, your order ${o.orderNo} from Selasi's Traditional Market comes to ${money(oTotal(o))}. Thank you!`)}" target="_blank" rel="noopener">WhatsApp</a><br>📍 ${esc(o.address)}</div>
+ <div class="meta">📞 <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a href="${esc(phoneWa(o.phone))}?text=${encodeURIComponent(`Hello ${o.name}, ${o.customerMessage||'your order '+o.orderNo+' from Selasi\'s Traditional Market comes to '+money(oTotal(o))+'. Thank you!'} (Order ${o.orderNo}, total ${money(oTotal(o))})`)}" target="_blank" rel="noopener">WhatsApp</a><br>📍 ${esc(o.address)}</div>
  <ul>${(o.items||[]).map(i=>`<li>${esc(i.name)} — <b>${esc(i.qty)} ${esc(i.unit)}</b>${i.price!=null?' · '+money(i.price*i.qty):''}</li>`).join('')}</ul>${o.notes?`<div class="meta">📝 ${esc(o.notes)}</div>`:''}
  <div class="two" style="margin-top:8px"><div><label>Delivery fee</label><input type="number" inputmode="decimal" step="0.01" min="0" data-fee="${esc(o.id)}" value="${o.deliveryFee??0}"></div><div><label>Final total (GH₵)</label><input type="number" inputmode="decimal" step="0.01" min="0" data-tot="${esc(o.id)}" value="${oTotal(o)}"></div></div>
- <label>Staff note</label><input data-an="${esc(o.id)}" value="${esc(o.adminNote||'')}" placeholder="e.g. paid by MoMo, rider Kofi">
+ <label>Message to customer (shows in their app)</label><input data-cm="${esc(o.id)}" maxlength="200" value="${esc(o.customerMessage||'')}" placeholder="Type a message…"><div class="qm">${QL.map((m,i)=>`<button class="chip2" data-qm="${esc(o.id)}" data-i="${i}">${m}</button>`).join('')}</div>
+ <label>Staff note (private)</label><input data-an="${esc(o.id)}" value="${esc(o.adminNote||'')}" placeholder="e.g. paid by MoMo, rider Kofi">
  <div class="row" style="margin-top:10px"><select data-st="${esc(o.id)}">${Object.entries(ST).map(([k,v])=>`<option value="${k}" ${o.status===k?'selected':''}>${v}</option>`).join('')}</select><button class="btn s g" data-pr="${esc(o.id)}">🖨 Print</button><button class="btn s" data-od="${esc(o.id)}" style="background:var(--bd);color:var(--tx)">🗑</button></div></div>`}).join('')||'<p>No orders found.</p>')}
 function prods(){const qq=S.pq.trim().toLowerCase();
  const l=S.prods.filter(p=>(!S.pc||p.cat===S.pc)&&(!qq||p.name.toLowerCase().includes(qq))).sort((a,b)=>a.name.localeCompare(b.name));
@@ -103,9 +105,10 @@ function set(){const s=S.set;return `<div class="oc"><h3>Shop settings</h3>
 
 // ---- actions
 $('res').addEventListener('change',async e=>{const t=e.target,d=t.dataset;try{
- if(d.st)await updateDoc(doc(db,'orders',d.st),{status:t.value});
- if(d.fee){const o=S.orders.find(x=>x.id===d.fee),fee=Number(t.value)||0;await updateDoc(doc(db,'orders',d.fee),{deliveryFee:fee,total:(o.subtotal||0)+fee})}
- if(d.tot)await updateDoc(doc(db,'orders',d.tot),{total:Number(t.value)||0});
+ if(d.st){const o=S.orders.find(x=>x.id===d.st),dm={confirmed:QM[0],out:QM[1],delivered:QM[3]}[t.value],pt={status:t.value};if(dm&&(!o.customerMessage||QM.includes(o.customerMessage)))pt.customerMessage=dm;await upOrder(d.st,pt)}
+ if(d.fee){const o=S.orders.find(x=>x.id===d.fee),fee=Number(t.value)||0;await upOrder(d.fee,{deliveryFee:fee,total:(o.subtotal||0)+fee})}
+ if(d.tot)await upOrder(d.tot,{total:Number(t.value)||0});
+ if(d.cm!==undefined)await upOrder(d.cm,{customerMessage:t.value.trim()});
  if(d.an)await updateDoc(doc(db,'orders',d.an),{adminNote:t.value.trim()});
  if(d.op){const p=S.prods.find(x=>x.id===d.op),val=t.value===''?null:Number(t.value);
   if(d.v!==undefined){const vs=p.varieties.map(v=>({name:v.name,options:(v.options||[]).map(o=>({...o}))}));vs[+d.v].options[+d.j].price=val;const f=vs[0].options[0]||{};await updateDoc(doc(db,'products',d.op),{varieties:vs,options:vs[0].options,price:f.price??null,unit:f.unit||''})}
@@ -120,6 +123,7 @@ $('res').addEventListener('click',async e=>{const b=e.target.closest('button');i
  if(d.pd&&confirm('Delete this product?'))await deleteDoc(doc(db,'products',d.pd));
  if(d.od&&confirm('Delete this order permanently?'))await deleteDoc(doc(db,'orders',d.od));
  if(d.pr)printOrder(d.pr);
+ if(d.qm)await upOrder(d.qm,{customerMessage:QM[+d.i]});
  if(d.up!==undefined||d.dn!==undefined){const i=+(d.up??d.dn),j=d.up!==undefined?i-1:i+1,A=S.cats[i],B=S.cats[j];if(A&&B){const w=writeBatch(db);w.update(doc(db,'categories',A.id),{order:j});w.update(doc(db,'categories',B.id),{order:i});await w.commit()}}
  if(d.cd){const n=S.prods.filter(p=>p.cat===d.cd).length;if(confirm(n?`This category has ${n} products. Delete the category anyway? (Products stay but will have no category.)`:'Delete this category?'))await deleteDoc(doc(db,'categories',d.cd))}
  if(b.id==='ss'){const w=$('sw').value.replace(/\D/g,'');await setDoc(doc(db,'settings','shop'),{whatsapp:w,deliveryFee:Number($('sf').value)||0,notice:$('sn').value.trim(),open:$('so').checked},{merge:true});$('se').textContent='Saved ✓'}
@@ -127,6 +131,9 @@ $('res').addEventListener('click',async e=>{const b=e.target.closest('button');i
 async function addCat(){const n=$('nn').value.trim();if(!n)return;try{await addDoc(collection(db,'categories'),{name:n,icon:$('ni').value.trim()||'🛒',order:S.cats.length?Math.max(...S.cats.map(c=>c.order||0))+1:0});$('nn').value='';$('ni').value=''}catch(x){alert('Could not save: '+x.code)}}
 async function importDefaults(){if(!confirm('Import the default catalogue?'))return;const w=writeBatch(db);
  CATEGORIES.forEach((c,i)=>{w.set(doc(db,'categories',c.id),{name:c.name,icon:c.icon,order:i});c.items.forEach((n,j)=>w.set(doc(db,'products',c.id+'-'+j),{name:n,cat:c.id,options:[],price:null,unit:'',image:'',available:true,createdAt:serverTimestamp()}))});await w.commit()}
+async function upOrder(id,patch){const o=S.orders.find(x=>x.id===id),n={...o,...patch},w=writeBatch(db);
+ w.update(doc(db,'orders',id),patch);
+ w.set(doc(db,'tracking',id),{orderNo:n.orderNo,status:n.status,message:n.customerMessage||'',total:oTotal(n),updatedAt:serverTimestamp()},{merge:true});await w.commit()}
 function printOrder(id){const o=S.orders.find(x=>x.id===id),w=window.open('','_blank');if(!w)return alert('Allow pop-ups to print.');
  w.document.write(`<title>${esc(o.orderNo)}</title><body style="font-family:sans-serif;max-width:420px;margin:20px auto"><h2>Selasi’s Traditional Market</h2><p><b>${esc(o.orderNo)}</b><br>${esc(o.name)} · ${esc(o.phone)}<br>${esc(o.address)}</p><table width="100%">${(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.qty)} ${esc(i.unit)}</td><td align="right">${i.price!=null?money(i.price*i.qty):''}</td></tr>`).join('')}</table><hr><p>Delivery: ${money(o.deliveryFee)}<br><b>Total: ${money(oTotal(o))}</b></p>${o.notes?`<p>Note: ${esc(o.notes)}</p>`:''}</body>`);w.document.close();w.focus();w.print()}
 

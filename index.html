@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;800&family=Nunito:wght@400;700;800&display=swap">
 <link rel="stylesheet" href="style.css"></head>
 <body>
-<div class="top"><header><b><img src="logo.jpg" alt="">Selasi’s Market</b><button class="btn s" id="cartBtn">🧺 Order <span class="badge" id="cnt">0</span></button></header><div class="flag"></div><div class="note" id="note"></div><div class="chips" id="chips"></div></div>
+<div class="top"><header><b><img src="logo.jpg" alt="">Selasi’s Market</b><div class="hb"><button class="btn s" id="moBtn">📦 Track <span class="badge" id="mb" style="display:none"></span></button><button class="btn s" id="cartBtn">🧺 Order <span class="badge" id="cnt">0</span></button></div></header><div class="flag"></div><div class="note" id="note"></div><div class="chips" id="chips"></div></div>
 <div class="wrap">
  <div class="hero"><div><h1>Your Everyday Market, Just a Click Away.</h1><p>Choose what you need from our market, place your order, and we deliver fresh to your door in Cape Coast.</p>
  <a class="btn" href="#shop">Start shopping 🛒</a>
@@ -35,9 +35,10 @@
  <p class="err" id="er"></p>
  <div class="row" style="margin-top:10px"><button class="btn g" id="sub">Place Order</button><button type="button" class="btn s" id="cls">Close</button></div>
 </form><div id="done"></div></div></div>
+<div class="ov" id="ov2"><div class="sheet"><h2>📦 My Orders</h2><div id="mol"></div><div class="row" style="margin-top:12px"><button class="btn s" id="mcl">Close</button></div></div></div>
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {getFirestore,collection,addDoc,serverTimestamp,onSnapshot,doc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,addDoc,writeBatch,serverTimestamp,onSnapshot,doc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig,WHATSAPP} from "./firebase-config.js";
 import {CATEGORIES,UNITS} from "./products.js";
 const db=getFirestore(initializeApp(firebaseConfig));
@@ -59,6 +60,23 @@ const lock=()=>{sy=window.scrollY;document.body.style.top='-'+sy+'px';document.b
 const unlock=()=>{document.body.classList.remove('lock');document.body.style.top='';window.scrollTo(0,sy)};
 const open=()=>{$('ov').classList.add('show');lock()},close=()=>{$('ov').classList.remove('show');unlock()};
 const closed=()=>SET.open===false;
+let MY=[],TR={},seen={};const watched={};
+try{MY=JSON.parse(localStorage.getItem('selasi-orders')||'[]');seen=JSON.parse(localStorage.getItem('selasi-seen')||'{}')}catch(e){}
+const persist=()=>{try{localStorage.setItem('selasi-orders',JSON.stringify(MY));localStorage.setItem('selasi-seen',JSON.stringify(seen))}catch(e){}};
+const sig=t=>t.status+'|'+(t.message||'');
+const LAB={new:'📥 Order received',confirmed:'✔️ Confirmed',out:'🛵 On the way',delivered:'✅ Delivered',cancelled:'❌ Cancelled'},STEPS=['new','confirmed','out','delivered'];
+function watch(){MY.forEach(m=>{if(watched[m.id])return;watched[m.id]=1;onSnapshot(doc(db,'tracking',m.id),s=>{if(s.exists())TR[m.id]=s.data();if($('ov2').classList.contains('show')){markSeen();moRender()}mb()},()=>{})})}
+function markSeen(){MY.forEach(m=>{if(TR[m.id])seen[m.id]=sig(TR[m.id])});persist()}
+function mb(){const n=MY.filter(m=>TR[m.id]&&seen[m.id]!==undefined&&seen[m.id]!==sig(TR[m.id])).length;$('mb').style.display=n?'inline':'none';$('mb').textContent=n}
+function rememberOrder(id,no){MY.unshift({id,no});MY=MY.slice(0,10);seen[id]='new|';persist();watch()}
+function moRender(){$('mol').innerHTML=MY.length?MY.map(m=>{const t=TR[m.id];if(!t)return `<div class="oc"><h3>${esc(m.no)}</h3><p class="meta">Loading…</p></div>`;const ix=STEPS.indexOf(t.status);
+ return `<div class="oc ${esc(t.status)}"><div class="row" style="justify-content:space-between"><h3>${esc(m.no)}</h3><b>${LAB[t.status]||esc(t.status)}</b></div>
+ ${t.status==='cancelled'?'':`<div class="prog">${STEPS.map((s,i)=>`<i class="${i<=ix?'d':''}"></i>`).join('')}</div>`}
+ ${t.message?`<div class="ok" style="text-align:left;margin-top:8px">💬 ${esc(t.message)}</div>`:''}
+ <p class="meta">Total: ${money(t.total||0)}${t.updatedAt&&t.updatedAt.toDate?' · updated '+esc(t.updatedAt.toDate().toLocaleString()):''}</p></div>`}).join(''):'<p>No orders on this device yet. Orders you place will show here with live updates from us.</p>'}
+$('moBtn').onclick=()=>{markSeen();mb();moRender();$('ov2').classList.add('show');lock()};
+const close2=()=>{$('ov2').classList.remove('show');unlock()};
+$('mcl').onclick=close2;$('ov2').onclick=e=>{if(e.target===$('ov2'))close2()};
 function notice(){const m=[closed()?'We are not taking orders right now.':'',SET.notice||''].filter(Boolean).join(' · ');
  $('note').style.display=m?'block':'none';$('note').textContent=m}
 function rebuild(){
@@ -106,12 +124,13 @@ $('cart').onclick=e=>{const x=e.target.dataset.x;if(x){delete cart[x];save();lis
 $('f').onsubmit=async e=>{e.preventDefault();if(closed())return;$('er').textContent='';$('sub').disabled=true;
  const items=Object.values(cart).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price??null}));
  const t=totals(),fee=Number(SET.deliveryFee)||0,orderNo='SM-'+Date.now().toString(36).toUpperCase().slice(-6);
- try{await addDoc(collection(db,'orders'),{orderNo,name:$('nm').value.trim(),phone:$('ph').value.trim(),address:$('ad').value.trim(),notes:$('nt').value.trim(),items,subtotal:t.sub,deliveryFee:fee,total:t.sub+fee,status:'new',createdAt:serverTimestamp()});
+ try{const ref=doc(collection(db,'orders')),w=writeBatch(db);w.set(ref,{orderNo,name:$('nm').value.trim(),phone:$('ph').value.trim(),address:$('ad').value.trim(),notes:$('nt').value.trim(),items,subtotal:t.sub,deliveryFee:fee,total:t.sub+fee,status:'new',createdAt:serverTimestamp()});w.set(doc(db,'tracking',ref.id),{orderNo,status:'new',message:'',total:t.sub+fee,createdAt:serverTimestamp(),updatedAt:serverTimestamp()});await w.commit();rememberOrder(ref.id,orderNo);
   for(const k in cart)delete cart[k];save();list();$('cart').innerHTML='';$('f').style.display='none';
   const wa=SET.whatsapp||WHATSAPP,msg=encodeURIComponent(`Hello Selasi's Traditional Market, I just placed order ${orderNo}.`);
-  $('done').innerHTML=`<div class="ok">✅ Thank you! Order ${orderNo} received.<br><span class="meta">We will contact you shortly to confirm prices and delivery.</span></div><div class="row" style="margin-top:14px;justify-content:center"><a class="btn g" target="_blank" rel="noopener" href="https://wa.me/${esc(wa)}?text=${msg}">💬 Message us on WhatsApp</a><button class="btn s" id="d2">Close</button></div>`;
+  $('done').innerHTML=`<div class="ok">✅ Thank you! Order ${orderNo} received.<br><span class="meta">We will contact you shortly to confirm prices and delivery. You can follow it under 📦 Track.</span></div><div class="row" style="margin-top:14px;justify-content:center"><a class="btn g" target="_blank" rel="noopener" href="https://wa.me/${esc(wa)}?text=${msg}">💬 Message us on WhatsApp</a><button class="btn s g" id="d3">📦 Track my order</button><button class="btn s" id="d2">Close</button></div>`;
+  $('d3').onclick=()=>{close();setTimeout(()=>$('moBtn').click(),60)};
   $('d2').onclick=close;
  }catch(err){console.error(err);$('er').textContent='Could not send your order. Check your connection and try again.'}
  $('sub').disabled=closed()};
-save();
+save();watch();mb();
 </script></body></html>

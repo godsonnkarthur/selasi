@@ -12,7 +12,7 @@ Customers use `index.html`; staff use `admin.html`. Free hosting on GitHub Pages
 ## Daily use (admin)
 - **Products**: add products with photo, in-stock switch, one or more prices (per kg, basket, piece…) and optional varieties (e.g. Jasmine, Local rice) that each have their own prices. Edit any price right in the list.
 - **Categories**: add, rename, reorder (▲▼), change icon.
-- **Orders**: filter, search, set delivery fee / final total, add staff notes, update status, call or WhatsApp the customer, print.
+- **Orders**: filter, search, set delivery fee / final total, update status, send a message to the customer (appears live in their app under Track), add private staff notes, call or WhatsApp, print.
 - **Dashboard**: new orders, today's sales, most ordered items.
 - **Settings**: WhatsApp number, delivery fee, announcement banner, pause orders.
 
