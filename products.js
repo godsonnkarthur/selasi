@@ -13,4 +13,4 @@ export const CATEGORIES = [
  {id:"nuts",name:"Nuts, Seeds & Soup Ingredients",icon:"🥜",items:["Egusi","Agushie","Palm nuts","Groundnuts","Sesame seeds","Tiger nuts"]},
  {id:"dairy",name:"Dairy & Other Essentials",icon:"🥚",items:["Eggs","Milk","Yoghurt","Butter","Cheese","Other household food essentials"]}
 ];
-export const UNITS=["pcs","kg","bunch","bag","tin","litre","basket","crate"];
+export const UNITS=["kg","pcs","bunch","bag","basket","bowl","olonka","heap","tuber","tray","dozen","tin","bottle","litre","gallon","sachet","pack","crate"];

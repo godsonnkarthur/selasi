@@ -90,3 +90,9 @@ body.lock{position:fixed;width:100%;left:0;right:0}
 .vm h3{color:var(--y);font-size:1.4rem}.vm p{margin:0}
 .vm .ic{font-size:2rem;display:block;margin-bottom:4px}
 @media (max-width:640px){.vm{grid-template-columns:1fr}}
+.opts{display:flex;gap:8px;flex-wrap:wrap;flex:1 1 200px}
+.op{display:flex;align-items:center;gap:6px;font-weight:800;font-size:.85rem;background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:4px 6px 4px 10px;margin:0}
+.op input[type=number]{width:84px;border-width:1px}
+.orow{display:flex;gap:8px;align-items:center;margin-bottom:8px}.orow select{flex:1 1 90px;width:auto}.orow input{flex:1 1 110px;width:auto}
+.vbox{border:2px solid var(--bd);border-radius:16px;padding:10px;margin-bottom:10px;background:var(--card)}
+.vl{display:flex;flex-wrap:wrap;gap:6px;align-items:center;width:100%}.vl b{font-size:.85rem;min-width:80px}
